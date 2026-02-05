@@ -10,21 +10,26 @@ type ParcelStore struct {
 }
 
 func NewParcelStore(db *sql.DB) ParcelStore {
+
+	return ParcelStore{db: db}
+}
+
+func (s ParcelStore) Init() error {
 	// Создаем таблицу, если она не существует
 	query := `
     CREATE TABLE IF NOT EXISTS parcel (
         number INTEGER PRIMARY KEY AUTOINCREMENT,
         client INTEGER NOT NULL,
-        status TEXT NOT NULL,
-        address TEXT NOT NULL,
+        status VARCHAR(128) NOT NULL,
+        address VARCHAR(512) NOT NULL,
         created_at TEXT NOT NULL
     )`
 
-	_, err := db.Exec(query)
+	_, err := s.db.Exec(query)
 	if err != nil {
-		panic(fmt.Sprintf("failed to create table: %v", err))
+		return fmt.Errorf("failed to create table: %w", err)
 	}
-	return ParcelStore{db: db}
+	return nil
 }
 
 func (s ParcelStore) Add(p Parcel) (int, error) {
@@ -65,13 +70,10 @@ func (s ParcelStore) Get(number int) (Parcel, error) {
 	return p, nil
 }
 
-// done
 func (s ParcelStore) GetByClient(client int) ([]Parcel, error) {
 	// реализуйте чтение строк из таблицы parcel по заданному client
 	// здесь из таблицы может вернуться несколько строк
-	rows, err := s.db.Query("SELECT number, client, status, address, created_at FROM parcel WHERE client = :client",
-		sql.Named("client", client),
-	)
+	rows, err := s.db.Query("SELECT number, client, status, address, created_at FROM parcel WHERE client = ?", client)
 	if err != nil {
 		return nil, err
 	}
@@ -87,11 +89,13 @@ func (s ParcelStore) GetByClient(client int) ([]Parcel, error) {
 		}
 		res = append(res, p)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
 
 	return res, nil
 }
 
-// done
 func (s ParcelStore) SetStatus(number int, status string) error {
 	// реализуйте обновление статуса в таблице parcel
 	_, err := s.db.Exec("UPDATE parcel SET status = ? WHERE number = ?", status, number)
@@ -102,22 +106,26 @@ func (s ParcelStore) SetStatus(number int, status string) error {
 	return nil
 }
 
-// done
 func (s ParcelStore) SetAddress(number int, address string) error {
 	// реализуйте обновление адреса в таблице parcel
 	// менять адрес можно только если значение статуса registered
-	pars := Parcel{}
-	row := s.db.QueryRow("SELECT status FROM parcel WHERE number = ?", number)
-	err := row.Scan(&pars.Status)
+
+	result, err := s.db.Exec(
+		"UPDATE parcel SET address = ? WHERE number = ? AND status = 'registered'", address, number,
+	)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to update address: %w", err)
 	}
-	if pars.Status != "registered" {
-		return fmt.Errorf("parcel status is not registered")
-	}
-	_, err = s.db.Exec("UPDATE parcel SET address = ? WHERE number = ?", address, number)
+
+	// Проверяем, была ли обновлена хотя бы одна строка
+	rowsAffected, err := result.RowsAffected()
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+
+	// посылка не найдена или статус не registered
+	if rowsAffected == 0 {
+		return fmt.Errorf("parcel with number %d not found or status is not registered", number)
 	}
 
 	return nil
@@ -127,18 +135,22 @@ func (s ParcelStore) SetAddress(number int, address string) error {
 func (s ParcelStore) Delete(number int) error {
 	// реализуйте удаление строки из таблицы parcel
 	// удалять строку можно только если значение статуса registered
-	pars := Parcel{}
-	row := s.db.QueryRow("SELECT status FROM parcel WHERE number = ?", number)
-	err := row.Scan(&pars.Status)
+	result, err := s.db.Exec(
+		"DELETE FROM parcel WHERE number = ? AND status = 'registered'", number,
+	)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to delete parcel: %w", err)
 	}
-	if pars.Status != "registered" {
-		return fmt.Errorf("parcel status is not registered")
-	}
-	_, err = s.db.Exec("DELETE FROM parcel WHERE number = ?", number)
+
+	// Проверяем, была ли обновлена хотя бы одна строка
+	rowsAffected, err := result.RowsAffected()
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to get rows affected: %w", err)
+	}
+
+	// посылка не найдена или статус не registered
+	if rowsAffected == 0 {
+		return fmt.Errorf("parcel with number %d not found or status is not registered", number)
 	}
 
 	return nil

@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	_ "modernc.org/sqlite"
@@ -30,13 +31,23 @@ func getTestParcel() Parcel {
 	}
 }
 
+// newTestStore создает и инициализирует хранилище для тестов
+func newTestStore(t *testing.T) ParcelStore {
+	db, err := sql.Open("sqlite", ":memory:")
+	require.NoError(t, err, "failed to open database")
+	t.Cleanup(func() { db.Close() })
+
+	store := NewParcelStore(db)
+	err = store.Init()
+	require.NoError(t, err, "failed to init store")
+
+	return store
+}
+
 // TestAddGetDelete проверяет добавление, получение и удаление посылки
 func TestAddGetDelete(t *testing.T) {
 	// prepare
-	db, err := sql.Open("sqlite", ":memory:") // настройте подключение к БД
-	require.NoError(t, err, "failed to open database")
-	defer db.Close()
-	store := NewParcelStore(db)
+	store := newTestStore(t)
 	parcel := getTestParcel()
 
 	// add
@@ -69,18 +80,14 @@ func TestAddGetDelete(t *testing.T) {
 // TestSetAddress проверяет обновление адреса
 func TestSetAddress(t *testing.T) {
 	// prepare
-	db, err := sql.Open("sqlite", ":memory:") // настройте подключение к БД
-	require.NoError(t, err, "failed to open database")
-	defer db.Close()
-
-	store := NewParcelStore(db)
+	store := newTestStore(t)
 	parcel := getTestParcel()
 
 	// add
 	// добавьте новую посылку в БД, убедитесь в отсутствии ошибки и наличии идентификатора
 	id, err := store.Add(parcel)
 	require.NoError(t, err, "failed to add parcel")
-	require.NotZero(t, id)
+	assert.NotZero(t, id)
 
 	// set address
 	// обновите адрес, убедитесь в отсутствии ошибки
@@ -92,24 +99,20 @@ func TestSetAddress(t *testing.T) {
 	// получите добавленную посылку и убедитесь, что адрес обновился
 	retrieved, err := store.Get(id)
 	require.NoError(t, err)
-	require.Equal(t, newAddress, retrieved.Address)
+	assert.Equal(t, newAddress, retrieved.Address)
 }
 
 // TestSetStatus проверяет обновление статуса
 func TestSetStatus(t *testing.T) {
 	// prepare
-	db, err := sql.Open("sqlite", ":memory:") // настройте подключение к БД
-	require.NoError(t, err, "failed to open database")
-	defer db.Close()
-
-	store := NewParcelStore(db)
+	store := newTestStore(t)
 	parcel := getTestParcel()
 
 	// add
 	// добавьте новую посылку в БД, убедитесь в отсутствии ошибки и наличии идентификатора
 	id, err := store.Add(parcel)
 	require.NoError(t, err, "failed to add parcel")
-	require.NotZero(t, id)
+	assert.NotZero(t, id)
 
 	// set status
 	// обновите статус, убедитесь в отсутствии ошибки
@@ -120,17 +123,13 @@ func TestSetStatus(t *testing.T) {
 	// получите добавленную посылку и убедитесь, что статус обновился
 	retrieved, err := store.Get(id)
 	require.NoError(t, err)
-	require.Equal(t, ParcelStatusSent, retrieved.Status)
+	assert.Equal(t, ParcelStatusSent, retrieved.Status)
 }
 
 // TestGetByClient проверяет получение посылок по идентификатору клиента
 func TestGetByClient(t *testing.T) {
 	// prepare
-	db, err := sql.Open("sqlite", ":memory:") // настройте подключение к БД
-	require.NoError(t, err, "failed to open database")
-	defer db.Close()
-
-	store := NewParcelStore(db)
+	store := newTestStore(t)
 
 	parcels := []Parcel{
 		getTestParcel(),
@@ -163,7 +162,7 @@ func TestGetByClient(t *testing.T) {
 	// убедитесь в отсутствии ошибки
 	// убедитесь, что количество полученных посылок совпадает с количеством добавленных
 	require.NoError(t, err)
-	require.Equal(t, 3, len(storedParcels))
+	assert.Len(t, storedParcels, 3)
 
 	// check
 	for _, parcel := range storedParcels {
@@ -171,9 +170,7 @@ func TestGetByClient(t *testing.T) {
 		// убедитесь, что все посылки из storedParcels есть в parcelMap
 		// убедитесь, что значения полей полученных посылок заполнены верно
 		expected, exists := parcelMap[parcel.Number]
-		require.True(t, exists)
-		require.Equal(t, expected.Client, parcel.Client)
-		require.Equal(t, expected.Status, parcel.Status)
-		require.Equal(t, expected.Address, parcel.Address)
+		assert.True(t, exists)
+		assert.Equal(t, expected, parcel)
 	}
 }

@@ -103,8 +103,17 @@ func main() {
 	if err != nil {
 		log.Fatalf("failed to connect database: %v", err)
 	}
+	defer db.Close()
 
-	store := NewParcelStore(db) // создайте объект ParcelStore функцией NewParcelStore
+	// создайте объект ParcelStore функцией NewParcelStore
+	store := NewParcelStore(db)
+
+	//инициализация таблицы
+	err = store.Init()
+	if err != nil {
+		log.Fatalf("failed to init store: %v", err)
+	}
+
 	service := NewParcelService(store)
 
 	// регистрация посылки
